@@ -12,6 +12,8 @@ using Soenneker.Utils.HttpClientCache.Abstract;
 namespace Soenneker.Instagram.HttpClients;
 public sealed class InstagramOpenApiHttpClient : IInstagramOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(InstagramOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -25,7 +27,7 @@ public sealed class InstagramOpenApiHttpClient : IInstagramOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(InstagramOpenApiHttpClient), (config: _config, baseUrl: _config["Instagram:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Instagram:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("Instagram:AccessToken");
             string authHeaderName = state.config["Instagram:AuthHeaderName"] ?? "Authorization";
@@ -45,11 +47,11 @@ public sealed class InstagramOpenApiHttpClient : IInstagramOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(InstagramOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(InstagramOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
