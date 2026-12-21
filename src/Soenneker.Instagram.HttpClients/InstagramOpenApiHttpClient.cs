@@ -12,12 +12,17 @@ using Soenneker.Utils.HttpClientCache.Abstract;
 namespace Soenneker.Instagram.HttpClients;
 public sealed class InstagramOpenApiHttpClient : IInstagramOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(InstagramOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private const string _cacheKeyPrefix = nameof(InstagramOpenApiHttpClient) + ":";
+    private readonly string _httpClientCacheKey = string.Create(_cacheKeyPrefix.Length + 32, Guid.NewGuid(), static (buffer, id) =>
+    {
+        _cacheKeyPrefix.AsSpan().CopyTo(buffer);
+        id.TryFormat(buffer[_cacheKeyPrefix.Length..], out _, "N");
+    });
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://graph.facebook.com/v26.0";
+    private static readonly Uri _prodBaseAddress = new("https://graph.facebook.com/v26.0");
 
     public InstagramOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -27,16 +32,17 @@ public sealed class InstagramOpenApiHttpClient : IInstagramOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Instagram:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("Instagram:AccessToken");
-            string authHeaderName = state.config["Instagram:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["Instagram:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["Instagram:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("Instagram:AccessToken");
+            string authHeaderName = config["Instagram:AuthHeaderName"] ?? "Authorization";
+            string? template = config["Instagram:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
